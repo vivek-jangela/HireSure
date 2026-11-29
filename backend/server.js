@@ -1,7 +1,10 @@
 const express=require('express'),Database=require('better-sqlite3'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),crypto=require('crypto'),path=require('path'),fs=require('fs');
 const SECRET=process.env.JWT_SECRET||'change-me-in-production',PORT=process.env.PORT||3000,K=Number(process.env.K_ANON||3);
-const UP=path.join(__dirname,'uploads');fs.mkdirSync(UP,{recursive:true});
-const db=new Database(path.join(__dirname,'hiresure.db'));
+const DATA=process.env.DATA_DIR||__dirname; // set DATA_DIR to a persistent disk path in production
+fs.mkdirSync(DATA,{recursive:true});
+const UP=path.join(DATA,'uploads');fs.mkdirSync(UP,{recursive:true});
+const db=new Database(path.join(DATA,'hiresure.db'));
+if(process.env.NODE_ENV==='production'&&!process.env.JWT_SECRET)console.warn('WARNING: set JWT_SECRET in production');
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,role TEXT,name TEXT,email TEXT UNIQUE,password TEXT,company TEXT,domain TEXT,verified INT DEFAULT 0,created_at TEXT);
 CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY,offer_id TEXT UNIQUE,candidate_id INT,candidate_email TEXT,company TEXT,role TEXT,ctc REAL,fixed REAL,variable REAL,status TEXT,verification TEXT,source TEXT,file_name TEXT,file_hash TEXT,file_key TEXT,risk INT,flags TEXT,issuer_id INT,expires_at TEXT,created_at TEXT);
@@ -101,7 +104,9 @@ function risk({company,role,ctc,fixed,variable,hash,email,exclude=0}){
 
 // ---- express setup ----
 const DIST=path.join(__dirname,'..','frontend','dist'); // React build output (frontend/dist)
-const app=express();app.use(express.json({limit:'1mb'}));app.use(express.static(DIST)); // React build (npm run build)
+const app=express();app.set('trust proxy',1); // behind Render/Heroku proxy: correct client IP for login rate-limit
+app.get('/healthz',(req,res)=>res.json({ok:true}));
+app.use(express.json({limit:'1mb'}));app.use(express.static(DIST)); // React build (npm run build)
 app.use((req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});next()});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024}});
 const h=fn=>(req,res)=>{try{fn(req,res)}catch(e){res.status(400).json({error:e.message})}};
@@ -380,4 +385,4 @@ app.post('/api/demo/load',auth('candidate'),h((req,res)=>{
   notify(u.id,'Infyra Systems issued you a verified offer');notify(u.id,'Riya Sharma (Infyra Systems) requested to view your verified compensation');notify(u.id,'Your offer for Business Associate was auto-rejected as high risk');
   res.json({ok:1});
 }));
-app.listen(PORT,()=>console.log(`HireSure running on http://localhost:${PORT}`));
+app.listen(PORT,'0.0.0.0',()=>console.log(`HireSure running on http://localhost:${PORT}`));

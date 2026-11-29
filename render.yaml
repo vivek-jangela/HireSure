@@ -1,0 +1,22 @@
+# Render Blueprint - deploys backend + built React frontend as ONE web service.
+services:
+  - type: web
+    name: hiresure
+    runtime: node
+    plan: free            # free = data resets on redeploy/restart; use 'starter' + disk below to keep data
+    buildCommand: npm --prefix backend install && npm --prefix frontend install --include=dev && npm --prefix frontend run build
+    startCommand: node backend/server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      # - key: DATA_DIR            # uncomment together with the disk below (paid plan)
+      #   value: /var/data
+    # disk:
+    #   name: hiresure-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
